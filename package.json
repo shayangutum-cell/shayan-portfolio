@@ -1,0 +1,18 @@
+{
+  "name": "shayan-portfolio-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Full-stack portfolio with React (Vite) frontend and Django REST Framework backend",
+  "scripts": {
+    "start:all": "concurrently -k -n \"BACKEND,FRONTEND\" -c \"cyan.bold,magenta.bold\" \"python backend/manage.py runserver 127.0.0.1:8000\" \"npm --prefix frontend run dev\"",
+    "dev:all": "concurrently -k -n \"BACKEND,FRONTEND\" -c \"cyan.bold,magenta.bold\" \"python backend/manage.py runserver 127.0.0.1:8000\" \"npm --prefix frontend run dev\"",
+    "dev": "npm run start:all",
+    "backend": "python backend/manage.py runserver 127.0.0.1:8000",
+    "frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
+

@@ -1,0 +1,47 @@
+# ========================================================
+# Backend .gitignore - Django REST Framework
+# ========================================================
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environment
+venv/
+env/
+.venv/
+ENV/
+
+# Environment Variables & Secrets (CRITICAL)
+.env
+.env.*
+*.env
+!.env.example
+
+# SQLite Database & Local Data
+*.sqlite3
+*.db
+db.sqlite3
+
+# Uploaded Media (CVs, Avatars)
+media/*
+!media/.gitkeep
+!media/cv/.gitkeep
+!media/profile/.gitkeep
+
+# Collected Static Files
+staticfiles/
+
+# Logs & Debugging
+*.log
+local_settings.py
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
