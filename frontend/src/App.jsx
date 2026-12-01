@@ -15,7 +15,8 @@ import {
   fetchSkillsData, 
   fetchServicesData, 
   fetchProjectsData,
-  trackVisitorPage 
+  trackVisitorPage,
+  resolveMediaUrl
 } from './services/api';
 import { PROFILE_CONFIG, INITIAL_PROFILE } from './config/profile';
 
@@ -159,7 +160,7 @@ function AppContent() {
 
       {/* Main Layout Container */}
       <div className="relative z-10 flex flex-col min-h-screen">
-        <Navbar cvUrl={aboutData?.cv_file} />
+        <Navbar cvUrl={resolveMediaUrl(aboutData?.cv_file)} />
         
         <main className="flex-grow">
           <Routes>

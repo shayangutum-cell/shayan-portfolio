@@ -8,7 +8,8 @@ from django.conf.urls.static import static
 from django.http import JsonResponse
 
 from core.views import (
-    AboutView, 
+    AboutView,
+    AboutAvatarView,
     SkillListCreateView, 
     SkillDetailView, 
     ServiceListCreateView, 
@@ -32,6 +33,7 @@ def api_root(request):
         "frontend_url": "http://localhost:5173",
         "endpoints": {
             "about": "/api/about/",
+            "about_avatar": "/api/about/avatar/",
             "skills": "/api/skills/",
             "services": "/api/services/",
             "projects": "/api/projects/",
@@ -50,6 +52,7 @@ urlpatterns = [
 
     # Core Profile & Management APIs
     path('api/about/', AboutView.as_view(), name='api-about'),
+    path('api/about/avatar/', AboutAvatarView.as_view(), name='api-about-avatar'),
     path('api/skills/', SkillListCreateView.as_view(), name='api-skills-list'),
     path('api/skills/<int:pk>/', SkillDetailView.as_view(), name='api-skill-detail'),
     path('api/services/', ServiceListCreateView.as_view(), name='api-services-list'),

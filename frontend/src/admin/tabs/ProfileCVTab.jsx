@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Upload, 
   FileText, 
@@ -13,45 +13,64 @@ import {
   MapPin, 
   GraduationCap, 
   Sparkles,
-  ExternalLink,
   Camera,
-  Image as ImageIcon,
-  User
+  Image as ImageIcon
 } from 'lucide-react';
 import { LinkedinIcon, YoutubeIcon, GithubIcon } from '../../components/SocialIcons';
-import { updateAboutProfile } from '../../services/api';
+import { updateAboutProfile, resolveMediaUrl } from '../../services/api';
+
+const buildFormState = (aboutData) => ({
+  name: aboutData?.name || "Shayan Ali",
+  professional_title: aboutData?.professional_title || "Full-Stack Developer & AI Developer",
+  introduction: aboutData?.introduction || "",
+  biography: aboutData?.biography || "",
+  location: aboutData?.location || "remote work",
+  education: aboutData?.education || "Computer Science Student, Karakoram International University (KIU)",
+  semester: aboutData?.semester || "3rd Semester",
+  email: aboutData?.email || "shayanali33@gmail.com",
+  github_url: aboutData?.github_url || "https://github.com",
+  linkedin_url: aboutData?.linkedin_url || "https://linkedin.com/in/shayan-ali",
+  youtube_url: aboutData?.youtube_url || "https://youtube.com",
+});
 
 export default function ProfileCVTab({ aboutData, onProfileUpdated }) {
-  const [formData, setFormData] = useState({
-    name: aboutData?.name || "Shayan Ali",
-    professional_title: aboutData?.professional_title || "Full-Stack Developer & AI Developer",
-    introduction: aboutData?.introduction || "",
-    biography: aboutData?.biography || "",
-    location: aboutData?.location || "remote work",
-    education: aboutData?.education || "Computer Science Student, Karakoram International University (KIU)",
-    semester: aboutData?.semester || "3rd Semester",
-    email: aboutData?.email || "shayanali33@gmail.com",
-    github_url: aboutData?.github_url || "https://github.com",
-    linkedin_url: aboutData?.linkedin_url || "https://linkedin.com/in/shayan-ali",
-    youtube_url: aboutData?.youtube_url || "https://youtube.com",
-  });
+  const [formData, setFormData] = useState(() => buildFormState(aboutData));
+  const [hasEdits, setHasEdits] = useState(false);
+  const [syncedUpdatedAt, setSyncedUpdatedAt] = useState(aboutData?.updated_at || null);
+
+  if (aboutData?.updated_at && aboutData.updated_at !== syncedUpdatedAt) {
+    setSyncedUpdatedAt(aboutData.updated_at);
+    if (!hasEdits) {
+      setFormData(buildFormState(aboutData));
+    }
+  }
 
   const [cvFile, setCvFile] = useState(null);
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState(null);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const previewUrlRef = useRef(null);
 
-  const getAvatarUrl = (avatar) => {
-    if (!avatar) return null;
-    if (typeof avatar === 'string' && (avatar.startsWith('http://') || avatar.startsWith('https://') || avatar.startsWith('data:'))) {
-      return avatar;
+  const revokePreview = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     }
-    return `http://127.0.0.1:8000${avatar.startsWith('/') ? '' : '/'}${avatar}`;
   };
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+    };
+  }, []);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    setHasEdits(true);
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -72,9 +91,12 @@ export default function ProfileCVTab({ aboutData, onProfileUpdated }) {
         });
         return;
       }
-      setAvatarFile(file);
+      revokePreview();
       const previewUrl = URL.createObjectURL(file);
+      previewUrlRef.current = previewUrl;
+      setAvatarFile(file);
       setAvatarPreview(previewUrl);
+      setFailedPreviewUrl(null);
       setFeedback({
         type: 'info',
         message: `Selected photo "${file.name}". Click "Save All Profile & Picture Changes" to apply it to your website!`,
@@ -91,8 +113,10 @@ export default function ProfileCVTab({ aboutData, onProfileUpdated }) {
       const res = await updateAboutProfile(payload);
       setSaving(false);
       if (res.success) {
+        revokePreview();
         setAvatarFile(null);
         setAvatarPreview(null);
+        setFailedPreviewUrl(null);
         setFeedback({ type: 'success', message: 'Profile picture removed. Stylized 3D emblem is now active.' });
         if (onProfileUpdated && res.data) onProfileUpdated(res.data);
       } else {
@@ -150,9 +174,15 @@ export default function ProfileCVTab({ aboutData, onProfileUpdated }) {
           type: 'success',
           message: 'Profile picture, details, and CV updated successfully! Live website reflects all changes.',
         });
+        revokePreview();
         setCvFile(null);
         setAvatarFile(null);
         setAvatarPreview(null);
+        setFailedPreviewUrl(null);
+        setHasEdits(false);
+        if (res.data?.updated_at) {
+          setSyncedUpdatedAt(res.data.updated_at);
+        }
         if (onProfileUpdated && res.data) {
           onProfileUpdated(res.data);
         }
@@ -189,8 +219,9 @@ export default function ProfileCVTab({ aboutData, onProfileUpdated }) {
     }
   };
 
-  const currentCvUrl = aboutData?.cv_file;
-  const currentAvatarUrl = avatarPreview || getAvatarUrl(aboutData?.avatar);
+  const currentCvUrl = resolveMediaUrl(aboutData?.cv_file);
+  const currentAvatarUrl = avatarPreview || resolveMediaUrl(aboutData?.avatar);
+  const showAvatarPreview = Boolean(currentAvatarUrl) && failedPreviewUrl !== currentAvatarUrl;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
@@ -274,10 +305,11 @@ export default function ProfileCVTab({ aboutData, onProfileUpdated }) {
                 <div className="w-full h-full rounded-full bg-[#081020] flex items-center justify-center relative overflow-hidden">
                   <div className="absolute top-0 left-0 right-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent pointer-events-none z-20" />
                   
-                  {currentAvatarUrl ? (
+                  {showAvatarPreview ? (
                     <img
                       src={currentAvatarUrl}
                       alt="Profile preview"
+                      onError={() => setFailedPreviewUrl(currentAvatarUrl)}
                       className="w-full h-full object-cover rounded-full relative z-10"
                     />
                   ) : (

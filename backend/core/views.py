@@ -1,15 +1,23 @@
 from rest_framework import generics, status, views
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.http import HttpResponse, HttpResponseRedirect
 from django.utils import timezone
 from datetime import timedelta
+import mimetypes
 import os
 import re
 
 from .models import About, Skill, Service, VisitorLog
 from .serializers import AboutSerializer, SkillSerializer, ServiceSerializer, VisitorLogSerializer
+from .storage import (
+    ImageUploadError,
+    upload_avatar_to_cloud_if_configured,
+    validate_image_upload,
+)
 from projects.models import Project
 from contact.models import ContactMessage
 
@@ -53,17 +61,6 @@ class AboutView(views.APIView):
         if not about:
             about = About.objects.create()
 
-        # Handle file removal if requested
-        if request.data.get('remove_cv') in ('true', True, '1'):
-            if about.cv_file:
-                about.cv_file.delete(save=False)
-                about.cv_file = None
-
-        if request.data.get('remove_avatar') in ('true', True, '1'):
-            if about.avatar:
-                about.avatar.delete(save=False)
-                about.avatar = None
-
         # Validate CV File Upload if provided
         cv_upload = request.FILES.get('cv_file')
         if cv_upload:
@@ -81,35 +78,130 @@ class AboutView(views.APIView):
 
         # Validate Avatar Image Upload if provided
         avatar_upload = request.FILES.get('avatar')
+        validated_avatar = None
         if avatar_upload:
-            ext = os.path.splitext(avatar_upload.name)[1].lower()
-            if ext not in ALLOWED_IMAGE_EXTENSIONS:
+            try:
+                validated_avatar = validate_image_upload(avatar_upload, max_bytes=MAX_IMAGE_BYTES)
+            except ImageUploadError as exc:
                 return Response({
                     "success": False,
-                    "message": f"Invalid image format '{ext}'. Allowed formats: JPG, PNG, WEBP, GIF."
-                }, status=status.HTTP_400_BAD_REQUEST)
-            if avatar_upload.size > MAX_IMAGE_BYTES:
-                return Response({
-                    "success": False,
-                    "message": "Profile picture size exceeds 10MB limit."
+                    "message": str(exc)
                 }, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = AboutSerializer(about, data=request.data, partial=True, context={'request': request})
-        if serializer.is_valid():
-            serializer.save()
+        if not serializer.is_valid():
             return Response({
-                "success": True,
-                "message": "Profile updated successfully!",
-                "data": serializer.data
-            }, status=status.HTTP_200_OK)
+                "success": False,
+                "message": "Failed to update profile",
+                "errors": serializer.errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        cloud_url = None
+        if validated_avatar:
+            raw_bytes, content_type, filename, avatar_hash = validated_avatar
+            try:
+                cloud_url = upload_avatar_to_cloud_if_configured(raw_bytes, filename, content_type)
+            except ImageUploadError as exc:
+                return Response({
+                    "success": False,
+                    "message": str(exc)
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Handle file removal if requested
+        if request.data.get('remove_cv') in ('true', True, '1'):
+            if about.cv_file:
+                about.cv_file.delete(save=False)
+                about.cv_file = None
+
+        if request.data.get('remove_avatar') in ('true', True, '1'):
+            if about.avatar:
+                about.avatar.delete(save=False)
+                about.avatar = None
+            about.avatar_url = ""
+            about.avatar_data = None
+            about.avatar_content_type = ""
+            about.avatar_filename = ""
+            about.avatar_hash = ""
+
+        about = serializer.save()
+
+        if validated_avatar:
+            raw_bytes, content_type, filename, avatar_hash = validated_avatar
+            if about.avatar:
+                about.avatar.delete(save=False)
+                about.avatar = None
+            if cloud_url:
+                about.avatar_url = cloud_url
+                about.avatar_data = None
+            else:
+                about.avatar_url = ""
+                about.avatar_data = raw_bytes
+            about.avatar_content_type = content_type
+            about.avatar_filename = filename
+            about.avatar_hash = avatar_hash
+            about.save()
+
+        refreshed = AboutSerializer(about, context={'request': request})
         return Response({
-            "success": False,
-            "message": "Failed to update profile",
-            "errors": serializer.errors
-        }, status=status.HTTP_400_BAD_REQUEST)
+            "success": True,
+            "message": "Profile updated successfully!",
+            "data": refreshed.data
+        }, status=status.HTTP_200_OK)
 
     def put(self, request, *args, **kwargs):
         return self.patch(request, *args, **kwargs)
+
+
+class AboutAvatarView(views.APIView):
+    """
+    Publicly serves the persisted profile picture from database or cloud storage URL.
+    """
+    permission_classes = [AllowAny]
+    throttle_classes = []
+
+    def get(self, request, *args, **kwargs):
+        about = About.objects.first()
+        if not about:
+            return HttpResponse(status=404)
+
+        if about.avatar_url:
+            return HttpResponseRedirect(about.avatar_url)
+
+        raw_bytes = None
+        content_type = about.avatar_content_type or 'image/jpeg'
+        etag = f'"{about.avatar_hash}"' if about.avatar_hash else None
+
+        if about.avatar_data:
+            raw_bytes = bytes(about.avatar_data)
+        elif about.avatar:
+            try:
+                with about.avatar.open('rb') as avatar_file:
+                    raw_bytes = avatar_file.read()
+                guessed, _ = mimetypes.guess_type(about.avatar.name)
+                if guessed:
+                    content_type = guessed
+            except (OSError, ValueError):
+                raw_bytes = None
+
+        if not raw_bytes:
+            return HttpResponse(status=404)
+
+        if etag and request.META.get('HTTP_IF_NONE_MATCH') == etag:
+            not_modified = HttpResponse(status=304)
+            not_modified['ETag'] = etag
+            return not_modified
+
+        response = HttpResponse(raw_bytes, content_type=content_type)
+        response['Content-Length'] = str(len(raw_bytes))
+        response['Content-Disposition'] = 'inline'
+        response['Access-Control-Allow-Origin'] = '*'
+        if etag:
+            response['ETag'] = etag
+        if request.GET.get('v'):
+            response['Cache-Control'] = 'public, max-age=31536000, immutable'
+        else:
+            response['Cache-Control'] = 'public, max-age=300, must-revalidate'
+        return response
 
 
 class SkillListCreateView(generics.ListCreateAPIView):

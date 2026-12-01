@@ -23,6 +23,16 @@ class About(models.Model):
     linkedin_url = models.URLField(blank=True, default="https://linkedin.com/in/shayan-ali")
     youtube_url = models.URLField(blank=True, default="https://youtube.com")
     avatar = models.ImageField(upload_to="profile/", blank=True, null=True)
+    avatar_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default="",
+        help_text="Public cloud or external URL for profile picture"
+    )
+    avatar_data = models.BinaryField(blank=True, null=True, editable=False)
+    avatar_content_type = models.CharField(max_length=100, blank=True, default="")
+    avatar_filename = models.CharField(max_length=255, blank=True, default="")
+    avatar_hash = models.CharField(max_length=64, blank=True, default="")
     cv_file = models.FileField(upload_to="cv/", blank=True, null=True)
     cv_downloads = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)

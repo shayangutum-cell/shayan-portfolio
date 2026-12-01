@@ -2,6 +2,50 @@ import { PROFILE_CONFIG } from '../config/profile';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
+function getBackendOrigin() {
+  if (/^https?:\/\//i.test(API_BASE_URL)) {
+    try {
+      return new URL(API_BASE_URL).origin;
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+/**
+ * Resolve an asset/avatar URL returned by the backend so it works across
+ * localhost, LAN devices, Vite proxy, and production deployments.
+ */
+export function resolveMediaUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
+
+  const backendOrigin = getBackendOrigin();
+
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const pathAndQuery = `${parsed.pathname}${parsed.search}`;
+      return backendOrigin ? `${backendOrigin}${pathAndQuery}` : pathAndQuery;
+    } catch {
+      return trimmed;
+    }
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return backendOrigin ? `${backendOrigin}${normalizedPath}` : normalizedPath;
+}
+
 /**
  * Fetch About Profile from Django backend with fallback
  */
@@ -9,6 +53,7 @@ export async function fetchAboutData() {
   try {
     const res = await fetch(`${API_BASE_URL}/about/`, {
       headers: { 'Accept': 'application/json' },
+      cache: 'no-store',
     });
     if (!res.ok) throw new Error(`Status ${res.status}`);
     const data = await res.json();
@@ -28,6 +73,7 @@ export async function fetchAboutData() {
         github_url: PROFILE_CONFIG.contact.github,
         linkedin_url: PROFILE_CONFIG.contact.linkedin,
         youtube_url: PROFILE_CONFIG.contact.youtube,
+        avatar: null,
         cv_file: null,
         cv_downloads: 0,
       },

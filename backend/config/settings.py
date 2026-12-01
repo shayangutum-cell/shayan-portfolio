@@ -128,8 +128,11 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Media files
-MEDIA_URL = 'media/'
+MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Optional public backend base URL (e.g. https://api.example.com) for generated asset URLs
+PUBLIC_API_BASE_URL = os.getenv('PUBLIC_API_BASE_URL', '').strip().rstrip('/')
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

@@ -196,5 +196,6 @@ export const INITIAL_PROFILE = {
   email: PROFILE_CONFIG.contact.email,
   github_url: PROFILE_CONFIG.contact.github,
   linkedin_url: PROFILE_CONFIG.contact.linkedin,
+  avatar: null,
   cv_file: null,
 };

@@ -15,15 +15,16 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { PROFILE_CONFIG } from '../config/profile';
-import { trackCVDownload } from '../services/api';
+import { trackCVDownload, resolveMediaUrl } from '../services/api';
 
 export default function AboutPage({ aboutData }) {
   const about = aboutData || PROFILE_CONFIG.about;
 
   const handleDownloadCV = () => {
-    if (aboutData?.cv_file) {
+    const cvUrl = resolveMediaUrl(aboutData?.cv_file);
+    if (cvUrl) {
       trackCVDownload();
-      window.open(aboutData.cv_file, '_blank');
+      window.open(cvUrl, '_blank');
     } else {
       alert("Shayan's CV is available upon request via email: " + (aboutData?.email || PROFILE_CONFIG.contact.email));
     }

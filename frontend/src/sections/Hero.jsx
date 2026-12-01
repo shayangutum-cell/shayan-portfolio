@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Mail, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { GithubIcon, LinkedinIcon, YoutubeIcon } from '../components/SocialIcons';
 import { PROFILE_CONFIG } from '../config/profile';
 import { sanitizeUrl } from '../utils/security';
+import { resolveMediaUrl } from '../services/api';
 
 export default function Hero({ profileData }) {
   const profile = profileData || PROFILE_CONFIG;
@@ -12,11 +13,9 @@ export default function Hero({ profileData }) {
   const firstName = nameParts[0] || "Shayan";
   const lastName = nameParts.slice(1).join(' ') || "Ali";
 
-  const avatarUrl = profile.avatar 
-    ? (profile.avatar.startsWith('http') || profile.avatar.startsWith('data:') 
-        ? profile.avatar 
-        : `http://127.0.0.1:8000${profile.avatar.startsWith('/') ? '' : '/'}${profile.avatar}`)
-    : null;
+  const avatarUrl = resolveMediaUrl(profile.avatar);
+  const [failedUrl, setFailedUrl] = useState(null);
+  const showAvatar = Boolean(avatarUrl) && failedUrl !== avatarUrl;
 
   return (
     <section id="home" className="relative pt-32 pb-16 md:pt-40 md:pb-24 overflow-hidden">
@@ -101,10 +100,11 @@ export default function Hero({ profileData }) {
                       {/* Internal reflection */}
                       <div className="absolute top-0 left-0 right-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent pointer-events-none z-20" />
                       
-                      {avatarUrl ? (
+                      {showAvatar ? (
                         <img
                           src={avatarUrl}
                           alt={profile.name || "Shayan Ali"}
+                          onError={() => setFailedUrl(avatarUrl)}
                           className="w-full h-full object-cover rounded-full relative z-10 transition-transform duration-500 group-hover:scale-105"
                         />
                       ) : (
